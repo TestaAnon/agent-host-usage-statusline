@@ -10,7 +10,7 @@ Refreshing the row does not spend tokens. The weekly figure comes from `agent-ho
 Weekly 5.5%  |  Session $0.0123
 ```
 
-The session cost is `cost.total_cost_usd` when the status payload carries it. This agent-host build often leaves that field out and writes tokens only, in `%USERPROFILE%\.grok\agent-host\sessions\<session-id>\usage.json`. The script then prices that ledger. A recorded `costUsdTicks` value is exact, at 10 billion ticks per dollar. When the ticks are absent, the row prices `grok-4.7` short-context rates: $2.00 per million uncached input tokens, $0.50 per million cached input tokens, and $6.00 per million output and reasoning tokens. That estimate is marked with `~`. A prompt at or above 200,000 tokens is billed at the long-context rates, which this aggregate ledger cannot see, so a long session can read a little low. Amounts under one dollar keep four decimal places.
+The session cost is `cost.total_cost_usd` when the status payload carries it. Otherwise the script reads `costUsdTicks` from `%USERPROFILE%\.grok\agent-host\sessions\<session-id>\usage.json` and divides by 10 billion. Token counts are not turned into dollars: a short-context price applied to the session total was anywhere from 20% low to about four times the recorded cost, because long-context and fast rates are chosen per request and the total does not record that choice. When neither source has a price, the row shows `Session n/a`. A failed read of the ledger keeps the last recorded amount for that session. Amounts under one dollar keep four decimal places. A weekly percentage below 0.05% keeps two decimal places, so it does not collapse to `0%`.
 
 ## Install
 

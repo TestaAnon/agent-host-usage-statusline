@@ -33,9 +33,7 @@ internal static class StatusLine
         start.CreateNoWindow = true;
         start.RedirectStandardInput = true;
         start.RedirectStandardOutput = true;
-        start.RedirectStandardError = true;
         start.StandardOutputEncoding = new UTF8Encoding(false);
-        start.StandardErrorEncoding = new UTF8Encoding(false);
 
         try
         {
