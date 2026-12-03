@@ -89,15 +89,60 @@ if ($null -ne $cached -and $cached.period -and [string]$cached.period -ne 'weekl
     $periodLabel = [string]$cached.period
 }
 
+function Format-Usd([double]$usd, [bool]$estimated) {
+    $text = if ($usd -eq 0) {
+        '$0.00'
+    } elseif ([Math]::Abs($usd) -ge 1) {
+        '${0:0.00}' -f $usd
+    } else {
+        '${0:0.0000}' -f $usd
+    }
+    if ($estimated) { return "~$text" }
+    return $text
+}
+
+# Published grok-4.7 short-context rates, USD per token. This agent-host
+# ledger stores tokens and often omits costUsdTicks, so the row prices the
+# tokens when the status payload has no dollar amount. Reasoning is billed
+# with output. Cached input is priced apart from the other input tokens.
+function Get-LedgerUsd($usage) {
+    if ($null -eq $usage) { return $null }
+    $parts = @()
+    if ($usage.session) { $parts += $usage.session }
+    if ($null -eq $parts[0] -and $usage.modelUsage) { $parts += $usage.modelUsage.PSObject.Properties.Value }
+    $ticks = 0.0
+    $hasTicks = $false
+    $usd = 0.0
+    foreach ($part in $parts) {
+        if ($null -eq $part) { continue }
+        if ($null -ne $part.costUsdTicks) {
+            $hasTicks = $true
+            $ticks += [double]$part.costUsdTicks
+            continue
+        }
+        $input = [double]$part.inputTokens
+        $cached = [double]$part.cachedReadTokens
+        $created = [double]$part.cacheCreationTokens
+        $uncached = $input - $cached - $created
+        if ($uncached -lt 0) { $uncached = 0 }
+        $usd += ($uncached * 2.0 + $created * 2.0 + $cached * 0.5 + ([double]$part.outputTokens + [double]$part.reasoningTokens) * 6.0) / 1000000.0
+    }
+    if ($hasTicks) { return @{ usd = ($ticks / 10000000000.0); estimated = $false } }
+    if ($usd -gt 0 -or $parts.Count -gt 0) { return @{ usd = $usd; estimated = $true } }
+    return $null
+}
+
 $costText = 'n/a'
 if ($null -ne $payload.cost -and $null -ne $payload.cost.total_cost_usd) {
-    $usd = [double]$payload.cost.total_cost_usd
-    if ($usd -eq 0) {
-        $costText = '$0.00'
-    } elseif ([Math]::Abs($usd) -ge 1) {
-        $costText = '${0:0.00}' -f $usd
-    } else {
-        $costText = '${0:0.0000}' -f $usd
+    $costText = Format-Usd ([double]$payload.cost.total_cost_usd) $false
+} elseif ($payload.session_id) {
+    $usagePath = Join-Path $env:USERPROFILE ".grok\agent-host\sessions\$($payload.session_id)\usage.json"
+    if (Test-Path -LiteralPath $usagePath) {
+        try {
+            $ledger = Get-Content -LiteralPath $usagePath -Raw | ConvertFrom-Json
+            $priced = Get-LedgerUsd $ledger
+            if ($null -ne $priced) { $costText = Format-Usd ([double]$priced.usd) ([bool]$priced.estimated) }
+        } catch { }
     }
 }
 
